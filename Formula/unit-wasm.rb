@@ -2,13 +2,22 @@ class UnitWasm < Formula
   desc "Ruby module for Unit application server"
   homepage "https://docs.freeunit.org"
   url "https://github.com/freeunitorg/freeunit.git",
-      tag:      "1.37.2",
-      revision: "b36f46297b8bf3e075f293f72b206daa72015ed8"
+      branch:   "1.37",
+      revision: "56ab4a5baf518b501a1afabc6b1a8c7216805b91"
+  version "1.37.3"
+
   head "https://github.com/freeunitorg/freeunit.git", branch: "master"
 
+  livecheck do
+    url "https://raw.githubusercontent.com/freeunitorg/freeunit/refs/heads/1.37/version"
+    regex(/NXT_VERSION=(\S+)/i)
+  end
+
   depends_on "rust" => :build
+  # The openssl formula of homebrew-core is the version 4. The whole stack
+  # must use one OpenSSL version, so the paths point at the version 3.
   depends_on "openssl@3"
-  depends_on "unit@1.37.2"
+  depends_on "unit@1.37.3"
   depends_on "wasmtime"
 
   def install
@@ -24,8 +33,8 @@ class UnitWasm < Formula
               "--statedir=#{var}/state/unit",
               "--tmpdir=/tmp",
               "--openssl",
-              "--cc-opt=-I#{formula_opt_include("openssl")} -DNXT_HAVE_ISOLATION_ROOTFS=1",
-              "--ld-opt=-L#{formula_opt_lib("openssl")}"
+              "--cc-opt=-I#{formula_opt_include("openssl@3")} -DNXT_HAVE_ISOLATION_ROOTFS=1",
+              "--ld-opt=-L#{formula_opt_lib("openssl@3")}"
 
     inreplace "build/autoconf.data",
         "NXT_MODULESDIR='#{HOMEBREW_PREFIX}/lib/unit/modules'",

@@ -5,7 +5,11 @@ on:
 
 jobs:
   check-generate:
-    runs-on: macos-26
+    # The job checks the syntax of the formulae and builds the matrix. The
+    # checks do not depend on the operating system. The job runs on Linux,
+    # because the pool of the macOS runners is often full. A job that waits
+    # for a runner for 15 minutes is cancelled by GitHub.
+    runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.generate-matrix.outputs.matrix }}
     steps:
@@ -100,9 +104,16 @@ jobs:
               formula="$tap/unit,$formula"
               ;;
           esac
-          brew test-bot --only-formulae --testing-formulae="$formula"
-          # test-bot ignores linkage failures for formulae without bottles.
-          IFS=',' read -ra tested_formulae <<< "$formula"
-          for tested_formula in "${tested_formulae[@]}"; do
-            brew linkage --test "$tested_formula"
-          done
+          brew test-bot --only-formulae --testing-formulae="$formula" 2>&1 | tee test-bot.log
+
+      - name: check the test-bot result
+        if: always()
+        run: |
+          # The test-bot ignores a failed step of a formula without a bottle,
+          # so the job stays green. Its summary names the failed step.
+          if grep -qE "failed step ignored|^Error: .*failed step" test-bot.log
+          then
+            echo "::error::test-bot reported a failed step"
+            grep -E "failed step ignored|^Error: .*failed step|==> FAILED" test-bot.log
+            exit 1
+          fi

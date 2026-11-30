@@ -8,6 +8,7 @@
 #   test/run-checks.sh                     run the checks
 #   test/run-checks.sh --eol               add the EOL check
 #   test/run-checks.sh --inreplace         add the inreplace check
+#   test/run-checks.sh --patch             add the patch check
 #   test/run-checks.sh --build <formula>   build the given formulae
 #
 set -euo pipefail
@@ -33,6 +34,7 @@ cd "${REPO_DIR}"
 
 RUN_EOL=false
 RUN_INREPLACE=false
+RUN_PATCH=false
 BUILD_TARGETS=()
 
 while [[ $# -gt 0 ]]
@@ -43,6 +45,9 @@ do
       ;;
     --inreplace)
       RUN_INREPLACE=true
+      ;;
+    --patch)
+      RUN_PATCH=true
       ;;
     --build)
       shift
@@ -133,6 +138,13 @@ then
   python3 "${SCRIPT_DIR}/check-inreplace-patterns.py" || status=1
 fi
 
+if [[ "${RUN_PATCH}" == true ]]
+then
+  echo
+  echo "==> patches"
+  python3 "${SCRIPT_DIR}/check-patches.py" || status=1
+fi
+
 if [[ "${RUN_EOL}" == true ]]
 then
   echo
@@ -146,15 +158,34 @@ then
   do
     echo
     echo "==> Building ${name}"
-    brew install --build-bottle "${TAP}/${name}" || status=1
-    echo
-    echo "==> brew linkage ${name}"
-    brew linkage --test "${TAP}/${name}" || status=1
+    # The versions of the php embed formulae install the library file with
+    # the same name. Only one of them can be linked into the prefix. The
+    # links are removed before the build, because the CI job builds one
+    # formula per runner.
+    for other in "${BUILD_TARGETS[@]}"
+    do
+      brew unlink "${TAP}/${other}" >/dev/null 2>&1 || true
+    done
+    # The CI job installs the formula with its dependencies. A dependency
+    # without a bottle is built from source. The option --build-bottle
+    # fails with an error when a dependency has no bottle.
+    if ! brew install --build-from-source "${TAP}/${name}"
+    then
+      # The link of the library file fails when another version of the
+      # formula is linked into the prefix. The formula is installed then.
+      # A failed build leaves no keg.
+      brew list --formula "${TAP}/${name}" >/dev/null 2>&1 || status=1
+    fi
     # The CI job runs the audit after the install. The audit checks the
     # files of the installed formula.
     echo
     echo "==> brew audit ${name}"
     brew audit --formula "${TAP}/${name}" --online --git --skip-style || status=1
+    # The CI job checks the linkage of the installed formula. A formula
+    # with an undeclared dependency fails the check.
+    echo
+    echo "==> brew linkage --test ${name}"
+    brew linkage --test "${TAP}/${name}" || status=1
   done
 fi
 
