@@ -89,6 +89,26 @@ jobs:
           TAP_NAME="${REPO#homebrew-}"
           TAP="${GITHUB_REPOSITORY_OWNER}/${TAP_NAME}"
           ROOT_URL="https://ghcr.io/v2/${GITHUB_REPOSITORY_OWNER}/${TAP_NAME}"
+          # The tap name comes from the formula name. It works for the
+          # upstream tap and for a fork. The name of the formula alone must
+          # not be used, because the case patterns need the bare name.
+          name="${DISPATCH_BUILD_BOTTLE_FORMULA##*/}"
+          formula="${TAP}/${name}"
+          # A module of this tap needs the formulae of the same tap, and
+          # Homebrew has no bottle for them, so the job builds them together
+          # with the module.
+          case "${name}" in
+            unit-php@*)
+              series="${name##*@}"
+              formula="${TAP}/php-embed@${series},${TAP}/unit,${formula}"
+              ;;
+            unit-php)
+              formula="${TAP}/php-embed,${TAP}/unit,${formula}"
+              ;;
+            unit-*)
+              formula="${TAP}/unit,${formula}"
+              ;;
+          esac
           brew test-bot \
             --only-formulae \
             --keep-old \
@@ -96,7 +116,7 @@ jobs:
             --skip-online-checks \
             --skip-dependents \
             --root-url="${ROOT_URL}" \
-            "${TAP}/${DISPATCH_BUILD_BOTTLE_FORMULA}" 2>&1 | tee test-bot.log
+            --testing-formulae="${formula}" 2>&1 | tee test-bot.log
 
       - name: Check the test-bot result
         if: always()
